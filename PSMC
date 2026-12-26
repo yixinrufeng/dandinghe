@@ -1,0 +1,20 @@
+#!/bin/bash
+for i in ACE-7439 ACE-7441 ACE-7443 ACE-7444 ACE-7445 ACE-7446 ACE-7447 ACE-7449 ACE-7450
+do
+        samtools mpileup -C50 -uf /path/auto.fna /path/$i.bam | bcftools call -c - | vcfutils.pl vcf2fq -d 6 -D 50 | gzip > $i.fq.gz
+fq2psmcfa -q20 $i.fq.gz > $i.psmcfa
+psmc \
+    -N30 \
+    -t5 \
+    -r5 \
+    -p "4+30*2+4+6+10" \
+    -o $i.psmc \
+   $i.psmcfa
+
+psmc_plot.pl \
+        -R \
+    -u 4.55727580206098e-09 \
+    -g 12.55007461 \
+    $i \
+    $i.psmc
+done
