@@ -1,0 +1,10 @@
+#!/bin/bash
+for i in LHK XH YC Zhalong
+do
+        for j in {1..6}
+        do
+                shuf -n 5 $i > $i.$j
+        PopLDdecay -InVCF ../vcf/LY.nomissing.recode.vcf.gz -SubPop ./"$i"."$j" -OutStat $i.$j
+        gunzip $i.$j.stat.gz
+        done
+done
