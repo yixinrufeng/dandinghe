@@ -1,0 +1,142 @@
+#!/bin/bash
+
+set -euo pipefail
+
+# ==================================================
+# 0. 参数设置
+# ==================================================
+
+VCF=../vcf/LY_YS.nomissing20.snp.vcf.gz
+
+OUT=./PCA
+PREFIX="${OUT}/crane"
+
+THREADS=16
+
+WINDOW=50
+STEP=10
+R2=0.2
+
+mkdir -p "$OUT"
+
+# ==================================================
+# 1. 统计初始个体及SNP数量
+# ==================================================
+
+echo "Number of individuals:"
+bcftools query -l "$VCF" | wc -l
+
+echo "Number of SNPs:"
+bcftools view -H "$VCF" | wc -l
+
+# ==================================================
+# 2. 为每个SNP设置唯一ID
+# ==================================================
+
+bcftools annotate \
+    --set-id '%CHROM:%POS:%REF:%ALT' \
+    -Oz \
+    -o "${PREFIX}.id.vcf.gz" \
+    "$VCF"
+
+bcftools index -f "${PREFIX}.id.vcf.gz"
+
+# ==================================================
+# 3. 将VCF转换为PED和MAP格式
+# ==================================================
+
+plink \
+    --vcf "${PREFIX}.id.vcf.gz" \
+    --double-id \
+    --allow-extra-chr \
+    --keep-allele-order \
+    --recode \
+    --threads "$THREADS" \
+    --out "${PREFIX}.raw"
+
+# ==================================================
+# 4. 将PED和MAP转换为二进制格式
+# ==================================================
+
+plink \
+    --file "${PREFIX}.raw" \
+    --allow-extra-chr \
+    --keep-allele-order \
+    --make-bed \
+    --threads "$THREADS" \
+    --out "${PREFIX}.binary"
+
+# ==================================================
+# 5. LD过滤
+# ==================================================
+
+plink \
+    --bfile "${PREFIX}.binary" \
+    --allow-extra-chr \
+    --indep-pairwise "$WINDOW" "$STEP" "$R2" \
+    --threads "$THREADS" \
+    --out "${PREFIX}.LD"
+
+# ==================================================
+# 6. 提取LD过滤后保留的SNP
+# ==================================================
+
+plink \
+    --bfile "${PREFIX}.binary" \
+    --allow-extra-chr \
+    --keep-allele-order \
+    --extract "${PREFIX}.LD.prune.in" \
+    --make-bed \
+    --threads "$THREADS" \
+    --out "${PREFIX}.LDpruned"
+
+# ==================================================
+# 7. 计算前20个主成分
+# ==================================================
+
+plink \
+    --bfile "${PREFIX}.LDpruned" \
+    --allow-extra-chr \
+    --pca 20 \
+    --threads "$THREADS" \
+    --out "${PREFIX}.PCA20"
+
+# ==================================================
+# 8. 提取全部特征值
+# 用于准确计算各PC解释的遗传变异比例
+# ==================================================
+
+N_IND=$(wc -l < "${PREFIX}.LDpruned.fam")
+
+plink \
+    --bfile "${PREFIX}.LDpruned" \
+    --allow-extra-chr \
+    --pca "$N_IND" \
+    --threads "$THREADS" \
+    --out "${PREFIX}.PCAall"
+
+# ==================================================
+# 9. 统计过滤结果
+# ==================================================
+
+echo "========================================"
+echo "PCA analysis completed"
+echo "========================================"
+
+echo "Number of individuals:"
+wc -l < "${PREFIX}.LDpruned.fam"
+
+echo "Number of SNPs before LD pruning:"
+wc -l < "${PREFIX}.binary.bim"
+
+echo "Number of SNPs after LD pruning:"
+wc -l < "${PREFIX}.LDpruned.bim"
+
+echo "Number of SNPs removed by LD pruning:"
+wc -l < "${PREFIX}.LD.prune.out"
+
+echo "Number of principal components:"
+wc -l < "${PREFIX}.PCA20.eigenval"
+
+echo "Number of all eigenvalues:"
+wc -l < "${PREFIX}.PCAall.eigenval"
