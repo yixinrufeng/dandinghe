@@ -1,0 +1,54 @@
+#!/bin/bash
+
+set -euo pipefail
+
+for i in LHK XH YC Zhalong
+do
+
+    echo "Processing $i"
+
+   vcftools \
+        --gzvcf ../vcf/LY.nomissing.recode.vcf.gz \
+        --keep ./$i \
+        --recode \
+        --recode-INFO-all \
+        --out $i
+
+    plink \
+        --vcf $i.recode.vcf \
+        --allow-extra-chr \
+        --double-id \
+        --biallelic-only strict \
+        --snps-only just-acgt \
+        --set-missing-var-ids '@:#' \
+        --make-bed \
+        --out $i.plink_binary_corrected
+
+
+    echo "Chromosome distribution: $i"
+
+    cut -f1 $i.plink_binary_corrected.bim | \
+        sort | uniq -c
+
+    if awk '$1 == "0" {found=1} END {exit !found}' \
+        $i.plink_binary_corrected.bim
+    then
+        echo "ERROR: Chromosome 0 detected in $i"
+        exit 1
+    fi
+
+
+    plink \
+        --bfile $i.plink_binary_corrected \
+        --allow-extra-chr \
+        --homozyg \
+        --homozyg-density 20 \
+        --homozyg-gap 50 \
+        --homozyg-kb 200 \
+        --homozyg-snp 200 \
+        --homozyg-window-het 1 \
+        --homozyg-window-snp 50 \
+        --homozyg-window-threshold 0.05 \
+        --out $i.roh_results_corrected
+
+done
