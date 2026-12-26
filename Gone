@@ -1,0 +1,24 @@
+#!/bin/bash
+for i in LHK XH YC Zhalong ALL
+do
+        vcftools --gzvcf /path/LY.nomissing.recode.vcf.gz --keep ./$i --recode --recode-INFO-all --out $i
+       vcftools --vcf ./$i.recode.vcf --recode --recode-INFO-all --max-missing 1.0 --out $i.nomissing
+        bgzip -f $i.nomissing.recode.vcf $i.nomissing.recode.vcf.gz
+        tabix -p vcf $i.nomissing.recode.vcf.gz
+       bcftools view -r BAAFJT010000001.1,BAAFJT010000002.1,BAAFJT010000003.1,BAAFJT010000005.1,BAAFJT010000006.1,BAAFJT010000009.1,BAAFJT010000011.1,BAAFJT010000012.1,BAAFJT010000013.1,BAAFJT010000014.1 $i.nomissing.recode.vcf.gz -Oz -o $i.vcf.gz
+       tabix -f -p vcf $i.vcf.gz
+       bcftools annotate --rename-chrs chr_map.txt $i.vcf.gz -Oz -o $i.renamed.vcf.gz
+      tabix -f -p vcf $i.renamed.vcf.gz
+plink --vcf $i.renamed.vcf.gz \
+      --double-id \
+     --recode \
+      --allow-extra-chr \
+      --chr-set 29 \
+      --out "$i"_gone
+gunzip $i.renamed.vcf.gz
+mv $i.renamed.vcf "$i"_gone.vcf
+        for j in {1..100}
+        do
+        gone2  -s 100000 -t 8 -r 1 "$i"_gone.vcf -o $i.$j -S "$j"
+        done
+done
