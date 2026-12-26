@@ -1,0 +1,84 @@
+#!/bin/bash
+
+set -euo pipefail
+
+REF=/path/auto.fna
+
+THREADS=20
+
+mkdir -p SAF SFS
+
+# 首先分析ALL
+# 后续可改为 ALL Zhalong XH LHK YC
+
+for pop in ALL
+do
+
+    BAMLIST="${pop}.bamlist"
+
+    # 自动计算个体数量
+    N=$(awk 'NF>0 {n++} END{print n+0}' "$BAMLIST")
+
+    # 总测序深度上限
+    MAXDEPTH=$((N * 30*2))
+
+    echo "Population: $pop"
+    echo "Number of individuals: $N"
+
+    # 检查BAM文件是否存在
+    while read -r bam
+    do
+        test -s "$bam"
+    done < "$BAMLIST"
+    angsd \
+        -bam "$BAMLIST" \
+        -ref "$REF" \
+        -anc "$REF" \
+        -rf autosomes.txt \
+        -out "SAF/${pop}" \
+        -GL 1 \
+        -doSaf 1 \
+        -doCounts 1 \
+        -uniqueOnly 1 \
+        -remove_bads 1 \
+        -only_proper_pairs 1 \
+        -trim 0 \
+        -C 50 \
+        -baq 1 \
+        -minMapQ 30 \
+        -minQ 20 \
+        -minInd "$N" \
+        -setMinDepthInd 3 \
+        -setMaxDepth "$MAXDEPTH" \
+        -P "$THREADS" \
+        > "SAF/${pop}.log" 2>&1
+
+    realSFS \
+        "SAF/${pop}.saf.idx" \
+        -fold 1 \
+        -P "$THREADS" \
+        > "SFS/${pop}.folded.sfs" \
+        2> "SFS/${pop}.realSFS.log"
+
+done
+
+
+python3 02_make_blueprint.py \
+    --pop ALL \
+    --sfs SFS/ALL.folded.sfs \
+    --bamlist ALL.bamlist \
+    --software /path/stairway_plot_es \
+    --mu 4.55727580206098e-09 \
+    --generation 12.55 \
+    --ninput 200 \
+    --seed 12345
+
+
+STAIRWAY="/path/stairway_plot_es"
+java -cp "$STAIRWAY" \
+    Stairbuilder \
+    blueprint/ALL.blueprint
+
+
+
+bash blueprint/ALL.blueprint.sh
